@@ -1,0 +1,30 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "cryptography>=48"
+      - name: The template adapter (strict reference) must pass every vector, including SHOULD
+        run: python -I tools/grade.py --strict --run "python -I examples/python_adapter.py {vectors}"
+      - name: Vector file is well-formed
+        run: |
+          python -I - <<'EOF'
+          import json, collections
+          d = json.load(open("vectors/mldsa-jose.json"))
+          v = d["vectors"]
+          assert d["count"] == len(v), "count field is stale"
+          ids = [x["id"] for x in v]
+          assert len(ids) == len(set(ids)), [i for i, n in collections.Counter(ids).items() if n > 1]
+          for x in v:
+              assert x["op"] in ("verify", "import_public", "import_private", "thumbprint", "sign"), x["id"]
+              assert x["level"] in ("must", "should"), x["id"]
+              assert x["rfc"], x["id"]
+          print(len(v), "vectors OK, corpus", d["version"])
+          EOF

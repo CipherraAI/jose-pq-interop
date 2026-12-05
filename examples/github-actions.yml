@@ -1,0 +1,43 @@
+# Example: run the RFC 9964 JOSE corpus in your library's CI.
+# Copy to .github/workflows/jose-pq.yml in your repository, then:
+#   * bump the pinned ref when you want a newer corpus release,
+#   * add your language's setup step,
+#   * replace ADAPTER_COMMAND with the command that runs your adapter (see SPEC.md).
+name: RFC 9964 JOSE conformance
+
+on: [push, pull_request]
+
+jobs:
+  jose-pq:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the corpus (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: CipherraAI/jose-pq-interop
+          ref: v1.1.0
+          path: jose-pq-interop
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Only needed to grade `sign` vectors. The cryptography wheels bundle an OpenSSL with ML-DSA.
+      - run: pip install "cryptography>=48"
+
+      # Your toolchain here, e.g. actions/setup-go, actions/setup-java, dtolnay/rust-toolchain.
+
+      - name: Run adapter and grade
+        run: >
+          python -I jose-pq-interop/tools/grade.py
+          --vectors jose-pq-interop/vectors/mldsa-jose.json
+          --json jose-pq-results.json
+          --run "ADAPTER_COMMAND {vectors}"
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jose-pq-results
+          path: jose-pq-results.json
